@@ -5,6 +5,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const MAKE = new THREE.Color('#46c8f5');
 const MISS = new THREE.Color('#ff7a3d');
 
+let _dotTex = null;
+function dotTexture() {
+  if (_dotTex) return _dotTex;
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'); const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(16, 16, 16, 0, Math.PI * 2); g.fill();
+  return (_dotTex = new THREE.CanvasTexture(c));
+}
 function hash(i) { let h = (i + 1) * 2654435761 >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; }
 
 const PATH_GLSL = `
@@ -161,7 +170,8 @@ export class ArcScene {
         vec3 p = pathAt(min(aT, lp));
         float vis = (uReplay > 0.5 && lp <= 0.0) ? 0.0 : 1.0;
         float boost = (uReplay > 0.5 && lp < 1.0) ? 3.0 : 1.0;
-        float along = 0.3 + 0.7 * smoothstep(0.0, 0.75, aT);
+        // fade where thousands of arcs converge on the rim, and keep rim bounces faint
+        float along = aT > 0.8 ? 0.22 : (0.25 + 0.75 * smoothstep(0.0, 0.25, aT)) * (1.0 - 0.7 * smoothstep(0.5, 0.8, aT));
         vCol = vec4(iB.w > 0.5 ? uMake : uMiss, min(1.0, uAlpha * vis * boost * along));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
@@ -199,10 +209,10 @@ export class ArcScene {
     const dgeo = new THREE.BufferGeometry();
     dgeo.setAttribute('position', new THREE.BufferAttribute(dotPos, 3));
     dgeo.setAttribute('color', new THREE.BufferAttribute(dotCol, 3));
-    this.dots = new THREE.Points(dgeo, new THREE.PointsMaterial({ size: n > 8000 ? 0.28 : 0.4, vertexColors: true, transparent: true, opacity: n > 8000 ? 0.45 : 0.75, depthWrite: false }));
+    this.dots = new THREE.Points(dgeo, new THREE.PointsMaterial({ size: n > 8000 ? 0.2 : 0.32, map: dotTexture(), alphaTest: 0.02, vertexColors: true, transparent: true, opacity: n > 8000 ? 0.35 : 0.7, depthWrite: false }));
     this.dots.frustumCulled = false;
 
-    this.uniforms.uAlpha.value = Math.max(0.025, Math.min(0.85, 2.4 / Math.sqrt(Math.max(1, n))));
+    this.uniforms.uAlpha.value = Math.max(0.008, Math.min(0.8, 1.3 / Math.sqrt(Math.max(1, n))));
     this.scene.add(this.dots, this.arcs, this.balls);
     this.stopReplay();
     this.dirty = true;
@@ -226,7 +236,7 @@ export class ArcScene {
   // ---- cameras ----
   setView(name, animate = true) {
     const V = {
-      courtside: [[24, 9, 30], [0, 5, 9]],
+      courtside: [[27, 15, 37], [0, 5, 9]],
       baseline: [[0, 12, -20], [0, 6, 18]],
       overhead: [[0, 62, 17.01], [0, 0, 17]],
       sideline: [[42, 9, 12], [0, 7, 12]],

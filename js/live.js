@@ -2,7 +2,7 @@
 import { LIVE_BASE, store, normKey } from './data.js';
 import { Court2D } from './court.js';
 import { esc } from './charts.js';
-import { S, openPlayer, teamAbbr, teamColor } from './app.js';
+import { S, openPlayer, teamAbbr, teamColor, setHero } from './app.js';
 
 const $ = s => document.querySelector(s);
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
@@ -99,7 +99,7 @@ export async function render() {
   const sub = source === 'espn' ? 'Scores and shots straight from ESPN, refreshing about every 20 seconds while games are on.'
     : source === 'snapshot' ? `Scores and shots as of ${new Date(L.snapTime).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. They update about every 15 minutes during games.`
       : 'No games found for this date, or the score service is unreachable right now.';
-  $('#livesub').textContent = sub;
+  if (S.tab === 'live') setHero({ eyebrow: 'Live', title: L.date === etDate() ? 'Tonight' : niceDate(L.date), line: esc(sub) });
   if (!games.length) { $('#lvgames').innerHTML = '<div class="empty">No NBA games on this date.</div>'; $('#lvgame').innerHTML = ''; return; }
   if (!L.sel || !games.some(g => g.id === L.sel)) L.sel = (games.find(g => g.state === 'in') || games.find(g => g.state === 'post') || games[0]).id;
   $('#lvgames').innerHTML = games.map(g => `<button class="game ${g.id === L.sel ? 'on' : ''}" data-g="${g.id}">

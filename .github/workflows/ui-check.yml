@@ -38,11 +38,14 @@ jobs:
           CHROME=$(command -v google-chrome || command -v chromium)
           for size in 390,2600 1440,2200; do
             w=${size%,*}
-            for tab in shots zones compare career league teams live; do
+            for spec in "shots|shots?p=${PID}" "zones|zones?p=${PID}" "compare|compare?p=${PID}" "career|career?p=${PID}" \
+                        "league|league?p=${PID}" "teams|teams?p=${PID}" "live|live?p=${PID}" \
+                        "overhead|shots?p=977&range=year&season=2005&cam=overhead" "baseline|shots?p=${PID}&range=season&cam=baseline"; do
+              tab=${spec%%|*}; hash=${spec#*|}
               "$CHROME" --headless=new --no-sandbox --hide-scrollbars --use-angle=swiftshader --enable-unsafe-swiftshader \
                 --force-device-scale-factor=1 --window-size=$size --virtual-time-budget=25000 \
                 --enable-logging=stderr --v=0 \
-                --screenshot="shots/${w}-${tab}.png" "${URL}#${tab}?p=${PID}" 2> "shots/${w}-${tab}.log" || true
+                --screenshot="shots/${w}-${tab}.png" "${URL}#${hash}" 2> "shots/${w}-${tab}.log" || true
               grep -E "CONSOLE|Uncaught|ERROR:.*(javascript|console)" "shots/${w}-${tab}.log" | head -40 > "shots/${w}-${tab}.console.txt" || true
             done
           done

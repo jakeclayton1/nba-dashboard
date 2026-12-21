@@ -29,6 +29,7 @@ function writeHash() {
   q.set('p', S.pid);
   const d = defaultFilters();
   for (const k of FKEYS) if (S.f[k] != null && S.f[k] !== d[k]) q.set(k, S.f[k]);
+  if (S.cam && S.cam !== 'courtside') q.set('cam', S.cam);
   if (S.tab === 'compare') { q.set('cm', S.cmp.mode); q.set('p2', S.cmp.pid2); if (S.cmp.sA) q.set('sa', S.cmp.sA); if (S.cmp.sB) q.set('sb', S.cmp.sB); }
   history.replaceState(null, '', `#${S.tab}?${q}`);
 }
@@ -43,6 +44,27 @@ function readHash() {
   if (q.get('p2')) S.cmp.pid2 = +q.get('p2');
   if (q.get('sa')) S.cmp.sA = +q.get('sa');
   if (q.get('sb')) S.cmp.sB = +q.get('sb');
+  if (q.get('cam')) S.cam = q.get('cam');
+}
+
+// ---------- hero (shared header) ----------
+const TAB_HERO = {
+  league: ['League', 'The 3-point revolution', 'How and where the NBA has shot, from 1996-97 to now'],
+  teams: ['Teams', 'Shot fingerprints', 'Where every team shoots compared with the league'],
+  live: ['Live', 'Tonight', ''],
+};
+export function setHero({ eyebrow = 'Player', title = '', line = '', team = null, teamNote = '' } = {}) {
+  $('#heroEyebrow').textContent = eyebrow;
+  $('#pname').textContent = title;
+  $('#pline').innerHTML = line;
+  const tc = team != null && team >= 0 ? teamColor(team) : '#46c8f5';
+  document.documentElement.style.setProperty('--tc', tc);
+  $('#heroTeam').innerHTML = team != null && team >= 0 ? `<div class="ab">${teamAbbr(team)}</div><small>${esc(teamNote)}</small>` : '';
+}
+export function setPlayerHero(P, idx, line) {
+  const last = idx.length ? idx[idx.length - 1] : P.n - 1;
+  const t = P.n ? P.team[last] : (store.byId.get(P.id)?.team ?? null);
+  setHero({ eyebrow: 'Player', title: P.name, line, team: t, teamNote: P.n ? seasonLabel(P.season[last]) : '' });
 }
 
 // ---------- tabs ----------
@@ -51,6 +73,8 @@ function showTab(t) {
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + t));
   $('#filterbar').style.display = ['league', 'live', 'teams'].includes(t) ? 'none' : '';
+  if (TAB_HERO[t]) { const [, title, line] = TAB_HERO[t]; setHero({ eyebrow: TAB_HERO[t][0], title, line }); }
+  else if (t === 'compare') setHero({ eyebrow: 'Compare', title: S.cmp.mode === 'players' ? 'Head to head' : 'Season vs season', line: 'Side by side with your filters' });
   if (t === 'shots') scene?.start(); else scene?.stop();
   if (t !== 'live') live.stop();
   writeHash();
@@ -83,15 +107,33 @@ export function openPlayer(id, tab = 'shots') {
 }
 
 // ---------- search ----------
+const POPULAR = [201939, 2544, 203999, 1628983, 1641705, 1629029, 203507, 977, 1717, 1629027];
+export function recentPlayers() {
+  try { return JSON.parse(localStorage.getItem('arclab.recent') || '[]').filter(id => store.byId.has(id)); } catch { return []; }
+}
+function remember(id) {
+  try { const r = [id, ...recentPlayers().filter(x => x !== id)].slice(0, 6); localStorage.setItem('arclab.recent', JSON.stringify(r)); } catch { /* private mode */ }
+}
 export function bindSearch(input, list, onPick) {
   let sel = 0, items = [];
+  const li = (p, i) => `<li data-i="${i}" class="it ${i === sel ? 'sel' : ''}"><span><span class="tm" style="color:${teamColor(p.team)}">${teamAbbr(p.team)}</span>${esc(p.name)}</span><small>${p.first === p.last ? seasonLabel(p.first) : `${p.first}–${String(p.last + 1).slice(2)}`} · ${num(p.shots)} shots</small></li>`;
   const draw = () => {
+    if (!input.value.trim()) {
+      const rec = recentPlayers().map(id => store.byId.get(id));
+      const pop = POPULAR.filter(id => store.byId.has(id) && !rec.some(r => r.id === id)).map(id => store.byId.get(id)).slice(0, 8 - Math.min(rec.length, 4));
+      items = [...rec.slice(0, 4), ...pop];
+      let h = '';
+      if (rec.length) h += '<li class="grp">Recent</li>' + rec.slice(0, 4).map((p, i) => li(p, i)).join('');
+      h += '<li class="grp">Popular</li>' + pop.map((p, i) => li(p, i + Math.min(rec.length, 4))).join('');
+      list.innerHTML = h; list.hidden = false; return;
+    }
     items = searchPlayers(input.value, 8);
-    if (!items.length) { list.hidden = true; return; }
-    list.innerHTML = items.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span>${esc(p.name)}</span><small>${p.first === p.last ? seasonLabel(p.first) : `${p.first}–${String(p.last + 1).slice(2)}`} · ${num(p.shots)}</small></li>`).join('');
+    if (!items.length) { list.innerHTML = '<li class="grp">No player found</li>'; list.hidden = false; return; }
+    list.innerHTML = items.map(li).join('');
     list.hidden = false;
   };
   input.addEventListener('input', () => { sel = 0; draw(); });
+  input.addEventListener('focus', () => { sel = 0; draw(); });
   input.addEventListener('keydown', e => {
     if (list.hidden) return;
     if (e.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); draw(); e.preventDefault(); }
@@ -99,8 +141,8 @@ export function bindSearch(input, list, onPick) {
     else if (e.key === 'Enter' && items[sel]) { pick(items[sel]); }
     else if (e.key === 'Escape') list.hidden = true;
   });
-  const pick = p => { list.hidden = true; input.value = ''; input.blur(); onPick(p.id); };
-  list.addEventListener('pointerdown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
+  const pick = p => { list.hidden = true; input.value = ''; input.blur(); remember(p.id); onPick(p.id); };
+  list.addEventListener('pointerdown', e => { const el = e.target.closest('li[data-i]'); if (el) { e.preventDefault(); pick(items[+el.dataset.i]); } });
   input.addEventListener('blur', () => setTimeout(() => list.hidden = true, 150));
 }
 
@@ -114,15 +156,18 @@ export function rangeLabel(f = S.f) {
 const PER_LABEL = { 1: 'Q1', 2: 'Q2', 3: 'Q3', 4: 'Q4', ot: 'OT', crunch: 'Last 5:00 of 4th/OT' };
 function renderChips() {
   const f = S.f, c = [];
-  c.push(`<span class="chip"><b>${esc(rangeLabel())}</b></span>`);
-  if (f.stype !== 'all') c.push(`<span class="chip"><b>${f.stype === 'rs' ? 'Regular season' : 'Playoffs'}</b></span>`);
-  if (f.val !== 'all') c.push(`<span class="chip"><b>${f.val === '2' ? '2-pointers' : f.val === '3' ? '3-pointers' : esc(ZONES[+f.val.slice(1)])}</b></span>`);
-  if (f.cat !== 'all') c.push(`<span class="chip"><b>${CATS[+f.cat][1]}</b></span>`);
-  if (f.res !== 'all') c.push(`<span class="chip"><b>${f.res === 'made' ? 'Makes' : 'Misses'}</b></span>`);
-  if (f.per !== 'all') c.push(`<span class="chip"><b>${PER_LABEL[f.per]}</b></span>`);
-  if (f.opp !== 'all') c.push(`<span class="chip">vs <b>${teamAbbr(+f.opp)}</b></span>`);
-  if (f.loc !== 'all') c.push(`<span class="chip"><b>${f.loc === 'home' ? 'Home' : 'Away'}</b></span>`);
+  const chip = (k, label) => c.push(`<button class="chip" data-clear="${k}" aria-label="Remove ${esc(label)}">${esc(label)}<span class="x">×</span></button>`);
+  c.push(`<button class="chip range" data-open="1">${esc(rangeLabel())}</button>`);
+  if (f.stype !== 'all') chip('stype', f.stype === 'rs' ? 'Regular season' : 'Playoffs');
+  if (f.val !== 'all') chip('val', f.val === '2' ? '2-pointers' : f.val === '3' ? '3-pointers' : ZONES[+f.val.slice(1)]);
+  if (f.cat !== 'all') chip('cat', CATS[+f.cat][1]);
+  if (f.res !== 'all') chip('res', f.res === 'made' ? 'Makes' : 'Misses');
+  if (f.per !== 'all') chip('per', PER_LABEL[f.per]);
+  if (f.opp !== 'all') chip('opp', 'vs ' + teamAbbr(+f.opp));
+  if (f.loc !== 'all') chip('loc', f.loc === 'home' ? 'Home' : 'Away');
   $('#chips').innerHTML = c.join('');
+  const n = c.length - 1 + (f.range !== 'career' ? 1 : 0);
+  $('#fcount').hidden = !n; $('#fcount').textContent = n;
 }
 function opts(key, list) {
   return `<div class="opts" data-k="${key}">${list.map(([v, l]) => `<button data-v="${v}" class="${String(S.f[key]) === String(v) ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
@@ -174,8 +219,7 @@ async function renderShots() {
   const P = await loadPlayer(S.pid);
   const idx = filterShots(P, S.f);
   const st = stats(P, idx);
-  $('#pname').textContent = P.name;
-  $('#pline').innerHTML = playerLine(P, idx, st);
+  setPlayerHero(P, idx, playerLine(P, idx, st));
   $('#kpis').innerHTML = kpi(num(st.fga), 'Shots') + kpi(pct(st.fg), 'FG%', `${num(st.fgm)} made`) + kpi(pct(st.fg3), '3P%', `${num(st.m3)}/${num(st.a3)}`)
     + kpi(pct(st.efg), 'eFG%') + kpi(pct(st.rate3, 0), '3PA rate') + kpi(num(st.games), 'Games');
   const nolocs = idx.filter(i => Number.isNaN(P.dx[i])).length;
@@ -190,6 +234,7 @@ async function renderShots() {
       const { ArcScene } = await import('./arc3d.js');
       scene = new ArcScene($('#stage'), { onPick: showShot });
       scene.onReplay = k => { $('#replayfill').style.width = k == null ? '0' : (k * 100).toFixed(1) + '%'; $('#replay').textContent = k == null ? '▶ Replay' : '■ Stop'; };
+      if (S.cam) { scene.setView(S.cam, false); $$('#cams button').forEach(x => x.classList.toggle('on', x.dataset.cam === S.cam)); }
       if (S.tab === 'shots') scene.start();
     } catch (e) {
       console.error(e);
@@ -224,14 +269,22 @@ async function boot() {
   readHash();
   try { await loadBase(); }
   catch (e) { $('#pname').textContent = 'Could not load data'; console.error(e); return; }
-  if (!store.byId.has(S.pid)) S.pid = 201939;
+  if (!store.byId.has(S.pid)) S.pid = recentPlayers()[0] || 201939;
   if (!store.byId.has(S.cmp.pid2)) S.cmp.pid2 = 2544;
   const lu = [];
   lu.push(`History built ${new Date(store.meta.built).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`);
   if (store.live) lu.push(`current season updated ${new Date(store.live.generated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`);
   else lu.push('current-season data not available right now');
   $('#updated').textContent = lu.join(' · ');
-  bindSearch($('#search'), $('#results'), id => openPlayer(id, ['league', 'teams', 'live'].includes(S.tab) ? 'shots' : S.tab));
+  if (store.live) $('#fresh').innerHTML = `<i></i>Updated ${new Date(store.live.generated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+  $('#chips').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.open) { renderFilterForm(); $('#sheet').hidden = false; return; }
+    S.f[b.dataset.clear] = defaultFilters()[b.dataset.clear]; changed();
+  });
+  $('#doneF').addEventListener('click', () => $('#sheet').hidden = true);
+  bindSearch($('#search'), $('#results'), id => openPlayer(id, ['league', 'teams', 'live', 'compare'].includes(S.tab) ? 'shots' : S.tab));
+  document.querySelector('.brand').addEventListener('click', e => { e.preventDefault(); showTab('shots'); });
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); });
   $('#openFilters').addEventListener('click', () => { renderFilterForm(); $('#sheet').hidden = false; });
   $('#closeF').addEventListener('click', () => $('#sheet').hidden = true);
@@ -239,7 +292,7 @@ async function boot() {
   $('#resetF').addEventListener('click', () => { S.f = defaultFilters(); renderFilterForm(); changed(); });
   $('#cams').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !scene) return;
-    $$('#cams button').forEach(x => x.classList.toggle('on', x === b)); scene.setView(b.dataset.cam);
+    $$('#cams button').forEach(x => x.classList.toggle('on', x === b)); S.cam = b.dataset.cam; scene.setView(b.dataset.cam); writeHash();
   });
   $('#replay').addEventListener('click', () => { if (!scene) return; scene.replaying ? scene.stopReplay() : scene.replay(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { scene?.stop(); live.stop(); } else if (S.tab === 'shots') scene?.start(); else if (S.tab === 'live') render('live', true); });

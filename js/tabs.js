@@ -5,15 +5,12 @@ import {
 } from './data.js';
 import { Court2D, heatColor, hexCenter, HEX_S, ZONES } from './court.js';
 import { esc, pct, num, signed, lineChart, stackChart } from './charts.js';
-import { S, openPlayer, playerLine, bindSearch, teamAbbr, teamName, teamColor, render, markAll } from './app.js';
+import { S, openPlayer, playerLine, bindSearch, teamAbbr, teamName, teamColor, render, markAll, setPlayerHero, setHero } from './app.js';
 
 const $ = s => document.querySelector(s);
 const fmtS = s => `'${String(s + 1).slice(2)}`;
 
-function setHead(view, P, idx, st) {
-  view.querySelectorAll('[data-pname]').forEach(e => e.textContent = P.name);
-  view.querySelectorAll('[data-pline]').forEach(e => e.innerHTML = playerLine(P, idx, st));
-}
+function setHead(view, P, idx, st, line) { setPlayerHero(P, idx, line ?? playerLine(P, idx, st)); }
 
 // shot-level expected make rate -> per hex and per zone
 async function withExpected(P, idx) {
@@ -56,6 +53,17 @@ function hexMap(canvas, cells, { ymax = 320 } = {}) {
   return c;
 }
 function refOf(values, q = 0.96) { const s = values.filter(v => v > 0).sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 1; }
+
+function hexCells(P, idx, exp) {
+  const hx = new Map();
+  idx.forEach((i, j) => {
+    if (P.hex[i] < 0) return;
+    let h = hx.get(P.hex[i]); if (!h) hx.set(P.hex[i], h = { a: 0, m: 0, x: 0 });
+    h.a++; h.m += P.made[i]; h.x += Number.isNaN(exp[j]) ? P.made[i] : exp[j];
+  });
+  const ref = refOf([...hx.values()].map(h => h.a));
+  return [...hx.entries()].map(([id, h]) => ({ id, size: Math.sqrt(h.a / ref), v: ((h.m - h.x) / h.a) * (h.a / (h.a + 6)) / 0.13 }));
+}
 
 // ---------------- Hot zones ----------------
 export async function renderZones() {
@@ -102,8 +110,9 @@ const CMP_ROWS = [
 ];
 async function sideStats(P, idx) {
   const st = stats(P, idx);
-  const { xefg } = idx.length ? await withExpected(P, idx) : { xefg: NaN };
+  const { xefg, exp } = idx.length ? await withExpected(P, idx) : { xefg: NaN, exp: [] };
   st.making = st.efg - xefg;
+  st.cells = hexCells(P, idx, exp);
   const g = [[0, 0], [0, 0], [0, 0]];
   for (const i of idx) { const z = P.zone[i]; const k = z === 0 ? 0 : z === 1 ? 1 : (z >= 2 && z <= 6) ? 2 : -1; if (k >= 0) { g[k][0]++; g[k][1] += P.made[i]; } }
   st.zfg = [g[0][1] / g[0][0], g[1][1] / g[1][0], g[2][1] / g[2][0]];
@@ -114,6 +123,7 @@ export async function renderCompare() {
   document.querySelectorAll('#cmpmode button').forEach(b => b.classList.toggle('on', b.dataset.m === S.cmp.mode));
   $('#cmpmode').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cmp.mode = b.dataset.m; S.dirty.add('compare'); render('compare'); };
   box.innerHTML = '<div class="spin" style="grid-column:1/-1">Loading…</div>';
+  setHero({ eyebrow: 'Compare', title: S.cmp.mode === 'players' ? 'Head to head' : 'Season vs season', line: 'Side by side, with your filters' });
   const A = await loadPlayer(S.pid);
   let sides;
   if (S.cmp.mode === 'players') {
@@ -126,7 +136,7 @@ export async function renderCompare() {
     sides = [S.cmp.sA, S.cmp.sB].map(s => ({ P: A, idx: filterShots(A, S.f, { season: s }), label: seasonLabel(s), season: s }));
   }
   const sts = await Promise.all(sides.map(s => sideStats(s.P, s.idx)));
-  const col = (s, k) => `<div class="cmpcol">
+  const col = (s, k) => `<div class="cmpcol" style="--tc:${teamColor(s.idx.length ? s.P.team[s.idx[s.idx.length - 1]] : (store.byId.get(s.P.id)?.team ?? 0))}">
     <div class="pname">${esc(S.cmp.mode === 'players' ? s.P.name : seasonLabel(s.season))}</div>
     ${S.cmp.mode === 'players'
       ? (k === 1 ? `<div class="search" style="margin:6px 0"><input id="cmpq" type="search" placeholder="Change player" autocomplete="off"><ul id="cmpr" class="results" hidden></ul></div>` : `<div class="pline" style="margin:6px 0 10px">${esc(store.byId.get(s.P.id)?.first ? `${seasonLabel(store.byId.get(s.P.id).first)} on` : '')}</div>`)
@@ -140,8 +150,8 @@ export async function renderCompare() {
     return `<tr><td class="${ca}">${fm(a)}</td><td>${l}</td><td class="${cb}">${fm(b)}</td></tr>`;
   }).join('');
   box.innerHTML = col(sides[0], 0) + col(sides[1], 1) + `<div class="card cmpstats"><table class="tbl"><tbody>${rows}</tbody></table>
-    <p class="note">${esc(S.cmp.mode === 'players' ? `Both sides use your filters (${document.querySelector('#chips')?.innerText.replace(/\n/g, ', ') || 'career'}).` : 'Your filters apply to both seasons, except the date range.')} Shot making compares each side with the league from the same spots.</p></div>`;
-  sides.forEach((s, k) => dotsCourt($('#cmpc' + k), s.P, s.idx, { ymax: 300 }));
+    <div class="legend"><span>Colder than league</span><i class="grad"></i><span>Hotter</span></div><p class="note">${esc(S.cmp.mode === 'players' ? `Both sides use your filters (${document.querySelector('#chips')?.innerText.replace(/\n/g, ', ') || 'career'}).` : 'Your filters apply to both seasons, except the date range.')} Shot making compares each side with the league from the same spots.</p></div>`;
+  sides.forEach((s, k) => hexMap($('#cmpc' + k), sts[k].cells, { ymax: 300 }));
   if (S.cmp.mode === 'players') bindSearch($('#cmpq'), $('#cmpr'), id => { S.cmp.pid2 = id; S.dirty.add('compare'); render('compare'); });
   else box.querySelectorAll('select[data-side]').forEach(sel => sel.addEventListener('change', e => { S.cmp[e.target.dataset.side === '0' ? 'sA' : 'sB'] = +e.target.value; S.dirty.add('compare'); render('compare'); }));
 }
@@ -152,8 +162,7 @@ export async function renderCareer() {
   const P = await loadPlayer(S.pid);
   const all = filterShots(P, S.f, { ignoreRange: true });
   const st = stats(P, all);
-  setHead(view, P, all, st);
-  view.querySelector('[data-pline]').innerHTML = `Every season with your filters except the date range · ${num(st.fga)} shots`;
+  setHead(view, P, all, st, `Every season, with your filters except the date range · ${num(st.fga)} shots`);
   const bySeason = new Map();
   for (const i of all) { let a = bySeason.get(P.season[i]); if (!a) bySeason.set(P.season[i], a = []); a.push(i); }
   const xs = [...bySeason.keys()].sort((a, b) => a - b);
@@ -225,7 +234,7 @@ export async function renderLeague() {
         return { id: h[0], size: Math.sqrt(a / ref), v: (pps - 1.0) / 0.3 };
       });
       hexMap($('#lgc'), cells, { ymax: 330 });
-      $('#lgtitle').textContent = `League ${seasonLabel(s)}`;
+      if (S.tab === 'league') setHero({ eyebrow: 'League', title: `The league in ${seasonLabel(s)}`, line: `${pct(k.r3)} of shots were threes, against ${pct(K[0].r3)} in ${seasonLabel(seasons[0])}` });
       void tot;
     } catch (e) { console.warn(e); }
   };
@@ -283,8 +292,8 @@ export async function renderTeams() {
   const sorter = { r3: (a, b) => b.k.r3 - a.k.r3, efg: (a, b) => b.k.efg - a.k.efg, rim: (a, b) => b.k.rim - a.k.rim, name: (a, b) => teamName(a.t).localeCompare(teamName(b.t)) }[S.team.sort];
   list.sort(sorter);
   const lk = seasonKpis({ zones: Lpart.zones, nolocs3: Lpart.nolocs3 });
-  $('#tmgrid').innerHTML = list.map(x => `<button class="team ${S.team.sel === x.t ? 'on' : ''}" data-t="${x.t}">
-    <div class="tn" style="color:${teamColor(x.t)}">${teamAbbr(x.t)}</div><small>${esc(teamName(x.t))}</small>
+  $('#tmgrid').innerHTML = list.map(x => `<button class="team ${S.team.sel === x.t ? 'on' : ''}" data-t="${x.t}" style="--tc:${teamColor(x.t)}">
+    <div class="tn">${teamAbbr(x.t)}</div><small>${esc(teamName(x.t))}</small>
     <canvas class="court" id="tf${x.t}"></canvas>
     <small>${pct(x.k.r3, 0)} 3s · ${pct(x.k.efg)} eFG · ${pct(x.k.rim, 0)} rim</small></button>`).join('');
   const io = new IntersectionObserver(en => en.forEach(n => { if (!n.isIntersecting) return; io.unobserve(n.target); const x = list.find(l => l.t === +n.target.id.slice(2)); fingerprint(n.target, x.e, Lpart, 300); }), { rootMargin: '200px' });
@@ -298,7 +307,7 @@ export async function renderTeams() {
     return a ? `<tr><td>${ZONES[z]}</td><td>${pct(a / d.k.fga, 0)}</td><td>${pct(la / lk.fga, 0)}</td><td>${pct(m / a)}</td><td>${pct(lm / la)}</td></tr>` : '';
   }).join('');
   const top = d.e.top.map(([pid, name, a, m, a3, m3]) => `<tr class="click" data-p="${pid}"><td>${esc(name)}</td><td>${a}</td><td>${pct(m / a)}</td><td>${a3 ? pct(m3 / a3) : '–'}</td><td>${pct((m + 0.5 * m3) / a)}</td></tr>`).join('');
-  $('#tmdetail').innerHTML = `<div class="card tdetail"><div class="pname" style="color:${teamColor(d.t)}">${esc(teamName(d.t))}</div>
+  $('#tmdetail').innerHTML = `<div class="card tdetail" style="--tc:${teamColor(d.t)}"><div class="pname">${esc(teamName(d.t))}</div>
     <div class="pline">${seasonLabel(S.team.season)} ${kind === 'po' ? 'playoffs' : 'regular season'} · ${num(d.k.fga)} shots · ${pct(d.k.r3, 0)} 3s (league ${pct(lk.r3, 0)}) · ${pct(d.k.efg)} eFG (league ${pct(lk.efg)})</div>
     <div class="zwrap"><div><canvas class="court" id="tfbig"></canvas><div class="legend"><span>Less than league</span><i class="grad"></i><span>More</span></div></div>
     <div><table class="tbl"><thead><tr><th>Zone</th><th>Freq</th><th>Lg</th><th>FG%</th><th>Lg</th></tr></thead><tbody>${zr}</tbody></table></div></div>
