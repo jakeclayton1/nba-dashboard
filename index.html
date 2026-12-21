@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1320">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KTIq8qG45xm8vtDThvLeCxsJwWrAI7jqaQ0Os//v8Xs='; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://site.api.espn.com https://sports.core.api.espn.com http://sports.core.api.espn.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<title>Arc Lab · NBA shot analytics</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1320'/%3E%3Cpath d='M5 25 Q14 0 25 11' stroke='%2346c8f5' stroke-width='2.6' fill='none'/%3E%3Ccircle cx='25' cy='12' r='3' fill='none' stroke='%23ff7a3d' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Big+Shoulders+Display:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/" } }
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">ARC</span><span class="logo2">LAB</span></div>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search any player since 1996-97" autocomplete="off" spellcheck="false" aria-label="Search players">
+    <ul id="results" class="results" hidden></ul>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="Views">
+  <button data-tab="shots" class="on">Shots</button>
+  <button data-tab="zones">Hot zones</button>
+  <button data-tab="compare">Compare</button>
+  <button data-tab="career">Career</button>
+  <button data-tab="league">League</button>
+  <button data-tab="teams">Teams</button>
+  <button data-tab="live">Live</button>
+</nav>
+
+<div class="filterbar" id="filterbar">
+  <button id="openFilters" class="fbtn">Filters</button>
+  <div class="chips" id="chips"></div>
+</div>
+
+<main>
+  <section id="v-shots" class="view on">
+    <div class="phead"><h1 id="pname" class="pname">Loading…</h1><div id="pline" class="pline"></div></div>
+    <div class="stage" id="stage">
+      <div class="cams" id="cams">
+        <button data-cam="courtside" class="on">Courtside</button>
+        <button data-cam="baseline">Baseline</button>
+        <button data-cam="overhead">Overhead</button>
+        <button data-cam="sideline">Sideline</button>
+      </div>
+      <button id="replay" class="replay">▶ Replay</button>
+      <div class="replaybar"><i id="replayfill"></i></div>
+      <div id="shotcard" class="shotcard" hidden></div>
+      <div id="glmsg" class="glmsg" hidden></div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <p class="note" id="shotsnote"></p>
+  </section>
+
+  <section id="v-zones" class="view">
+    <div class="phead"><h1 class="pname" data-pname></h1><div class="pline" data-pline></div></div>
+    <div class="big" id="making"></div>
+    <div class="card"><canvas id="hexc" class="court"></canvas>
+      <div class="legend"><span>Colder than league</span><i class="grad"></i><span>Hotter</span></div>
+      <p class="note">Each hex is 1.5 ft. Size shows how often he shoots there; color compares his make rate with the league from the same spots in the same seasons.</p>
+    </div>
+    <div class="card"><table class="tbl" id="zonetbl"></table></div>
+  </section>
+
+  <section id="v-compare" class="view">
+    <div class="seg" id="cmpmode"><button data-m="players" class="on">Two players</button><button data-m="seasons">Two seasons</button></div>
+    <div class="cmp" id="cmp"></div>
+  </section>
+
+  <section id="v-career" class="view">
+    <div class="phead"><h1 class="pname" data-pname></h1><div class="pline" data-pline></div></div>
+    <div class="card"><h3>Shooting by season</h3><div id="trend"></div></div>
+    <div class="card"><h3>Shot mix</h3><div id="mix"></div></div>
+    <div class="grid" id="seasons"></div>
+  </section>
+
+  <section id="v-league" class="view">
+    <div class="phead"><h1 class="pname" id="lgtitle">League</h1><div class="pline">The 3-point revolution, season by season</div></div>
+    <div class="slider"><button id="lgplay" class="play">▶</button><input id="lgslider" type="range" min="1996" max="2026" step="1"><b id="lgseason"></b></div>
+    <div class="kpis" id="lgkpis"></div>
+    <div class="card"><canvas id="lgc" class="court"></canvas>
+      <div class="legend"><span>Fewer points per shot</span><i class="grad"></i><span>More</span></div>
+      <p class="note">Hex size is the share of all league shots from that spot.</p>
+    </div>
+    <div class="card"><h3>Where the league shoots</h3><div id="lgtrend"></div></div>
+  </section>
+
+  <section id="v-teams" class="view">
+    <div class="phead"><h1 class="pname">Teams</h1><div class="pline">Shot fingerprints against the league</div></div>
+    <div class="row"><select id="tmseason" aria-label="Season"></select><select id="tmkind" aria-label="Season type"><option value="rs">Regular season</option><option value="po">Playoffs</option></select><select id="tmsort" aria-label="Sort"><option value="r3">Most 3s</option><option value="efg">Best eFG%</option><option value="rim">Most rim shots</option><option value="name">Name</option></select></div>
+    <div id="tmdetail"></div>
+    <div class="tgrid" id="tmgrid"></div>
+  </section>
+
+  <section id="v-live" class="view">
+    <div class="phead"><h1 class="pname">Live</h1><div class="pline" id="livesub"></div></div>
+    <div class="row datebar"><button id="lvprev" aria-label="Previous day">‹</button><b id="lvdate"></b><button id="lvnext" aria-label="Next day">›</button></div>
+    <div class="games" id="lvgames"></div>
+    <div id="lvgame"></div>
+  </section>
+</main>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-in">
+    <div class="sheet-h"><b>Filters</b><button id="resetF" class="link">Reset</button><button id="closeF" class="close" aria-label="Close">✕</button></div>
+    <div id="fform"></div>
+  </div>
+</div>
+
+<footer class="foot">
+  <div>Data: stats.nba.com shot charts via <a href="https://github.com/shufinskiy/nba_data" rel="noopener">shufinskiy/nba_data</a> (1996-97 to 2025-26) and ESPN's public API (current season, live).</div>
+  <div id="updated"></div>
+  <div>Arc Lab is a fan project and is not affiliated with the NBA, its teams or ESPN.</div>
+</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

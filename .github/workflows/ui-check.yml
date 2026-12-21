@@ -1,0 +1,46 @@
+name: UI check
+
+# Manual: takes headless Chrome screenshots of every tab at phone (390 px) and
+# desktop widths, plus the browser console log, and uploads them as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Site URL
+        default: https://jakeclayton1.github.io/nba-dashboard/
+      player:
+        description: Player id to load
+        default: "201939"
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Screenshots
+        env:
+          URL: ${{ inputs.url }}
+          PID: ${{ inputs.player }}
+        run: |
+          mkdir -p shots
+          CHROME=$(command -v google-chrome || command -v chromium)
+          for size in 390,2600 1440,2200; do
+            w=${size%,*}
+            for tab in shots zones compare career league teams live; do
+              "$CHROME" --headless=new --no-sandbox --hide-scrollbars --use-angle=swiftshader --enable-unsafe-swiftshader \
+                --force-device-scale-factor=1 --window-size=$size --virtual-time-budget=25000 \
+                --enable-logging=stderr --v=0 \
+                --screenshot="shots/${w}-${tab}.png" "${URL}#${tab}?p=${PID}" 2> "shots/${w}-${tab}.log" || true
+              grep -E "CONSOLE|Uncaught|ERROR:.*(javascript|console)" "shots/${w}-${tab}.log" | head -40 > "shots/${w}-${tab}.console.txt" || true
+            done
+          done
+          ls -la shots
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: ui-screenshots
+          path: shots/
+          retention-days: 3
