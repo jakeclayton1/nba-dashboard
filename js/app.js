@@ -194,7 +194,8 @@ async function renderShots() {
     } catch (e) {
       console.error(e);
       $('#glmsg').hidden = false;
-      $('#glmsg').textContent = 'This browser could not start 3D graphics (WebGL). The other tabs still work.';
+      const gl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+      $('#glmsg').textContent = gl ? `The 3D view hit an error (${e.message}). The other tabs still work.` : 'This browser could not start 3D graphics (WebGL). The other tabs still work.';
       return;
     }
   }

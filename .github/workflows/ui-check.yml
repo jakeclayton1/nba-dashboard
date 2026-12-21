@@ -1,7 +1,8 @@
 name: UI check
 
 # Manual: takes headless Chrome screenshots of every tab at phone (390 px) and
-# desktop widths, plus the browser console log, and uploads them as an artifact.
+# desktop widths, plus the browser console log, and force-pushes them to the
+# orphan "ui-check" branch (overwritten each run).
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +14,7 @@ on:
         default: "201939"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   shots:
@@ -38,9 +39,16 @@ jobs:
             done
           done
           ls -la shots
-      - name: Upload
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        with:
-          name: ui-screenshots
-          path: shots/
-          retention-days: 3
+      - name: Console log
+        run: for f in shots/*.console.txt; do echo "== $f"; cat "$f"; done
+      - name: Publish to ui-check branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd shots
+          git init -q -b ui-check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "UI check $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ui-check
