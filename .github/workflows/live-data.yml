@@ -6,8 +6,9 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "23 17-23 * * *"   # hourly through game hours (noon to 1 AM Eastern)
-    - cron: "23 0-6 * * *"
+    - cron: "*/15 17-23 * * *"  # every 15 minutes through game hours (noon to 1 AM Eastern),
+    - cron: "*/15 0-5 * * *"    # because ESPN blocks direct browser requests, so the Live tab reads this
+    - cron: "23 6 * * *"
     - cron: "23 9,13 * * *"    # every few hours otherwise
   workflow_dispatch:
 

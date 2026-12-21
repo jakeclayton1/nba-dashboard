@@ -97,7 +97,7 @@ export async function render() {
   }
   L.games = games; L.gamesDate = L.date; L.source = source;
   const sub = source === 'espn' ? 'Scores and shots straight from ESPN, refreshing about every 20 seconds while games are on.'
-    : source === 'snapshot' ? `ESPN didn't answer, so this is the latest saved snapshot (${new Date(L.snapTime).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}).`
+    : source === 'snapshot' ? `Scores and shots as of ${new Date(L.snapTime).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. They update about every 15 minutes during games.`
       : 'No games found for this date, or the score service is unreachable right now.';
   $('#livesub').textContent = sub;
   if (!games.length) { $('#lvgames').innerHTML = '<div class="empty">No NBA games on this date.</div>'; $('#lvgame').innerHTML = ''; return; }
@@ -108,7 +108,7 @@ export async function render() {
     <small>${g.state === 'in' ? '<i class="live-dot"></i>' : ''}${esc(g.state === 'pre' ? new Date(g.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : g.detail)}</small></button>`).join('');
   $('#lvgames').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; L.sel = b.dataset.g; L.side = 'both'; render(); };
   await renderGame(games.find(g => g.id === L.sel));
-  if (S.tab === 'live' && !document.hidden && games.some(g => g.state === 'in')) timer = setTimeout(() => { if (S.tab === 'live') render(); }, 20000);
+  if (S.tab === 'live' && !document.hidden && games.some(g => g.state === 'in')) timer = setTimeout(() => { if (S.tab === 'live') render(); }, source === 'espn' ? 20000 : 60000);
 }
 
 async function renderGame(g) {
