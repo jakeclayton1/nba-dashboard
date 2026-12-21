@@ -27,8 +27,8 @@ function dotsCourt(canvas, P, idx, { ymax = 320, size = 1 } = {}) {
   const c = new Court2D(canvas, { ymax });
   c.clear(); c.lines();
   const g = c.ctx, n = idx.length;
-  const r = Math.max(0.8, Math.min(2.6, 30 / Math.sqrt(n + 1))) * c.dpr * size;
-  g.globalAlpha = Math.max(0.18, Math.min(0.85, 18 / Math.sqrt(n + 1)));
+  const r = Math.max(1.1, Math.min(2.8, 40 / Math.sqrt(n + 1))) * c.dpr * size;
+  g.globalAlpha = Math.max(0.3, Math.min(0.85, 22 / Math.sqrt(n + 1)));
   for (const made of [0, 1]) {
     g.fillStyle = made ? '#46c8f5' : '#ff7a3d';
     g.beginPath();
