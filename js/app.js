@@ -211,7 +211,8 @@ function changed() { markAll(); S.dirty.delete('league'); S.dirty.delete('teams'
 export function playerLine(P, idx, st) {
   const ss = [...new Set(idx.map(i => P.season[i]))].sort((a, b) => a - b);
   const span = ss.length ? (ss.length === 1 ? seasonLabel(ss[0]) : `${seasonLabel(ss[0])} to ${seasonLabel(ss[ss.length - 1])}`) : 'no shots';
-  return `${esc(rangeLabel())} · ${span} · ${num(st.fga)} shots in ${num(st.games)} games`;
+  const lead = ['year', 'season'].includes(S.f.range) && ss.length === 1 ? (S.f.range === 'season' ? `This season (${span})` : span) : `${esc(rangeLabel())} · ${span}`;
+  return `${lead} · ${num(st.fga)} shots in ${num(st.games)} games`;
 }
 function kpi(v, l, s = '') { return `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`; }
 

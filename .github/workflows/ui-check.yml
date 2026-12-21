@@ -49,6 +49,8 @@ jobs:
               grep -E "CONSOLE|Uncaught|ERROR:.*(javascript|console)" "shots/${w}-${tab}.log" | head -40 > "shots/${w}-${tab}.console.txt" || true
             done
           done
+          "$CHROME" --headless=new --no-sandbox --hide-scrollbars --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --window-size=390,844 --virtual-time-budget=25000 --screenshot=shots/phone-viewport.png "${URL}#shots?p=${PID}" 2>/dev/null || true
           ls -la shots
       - name: Console log
         run: for f in shots/*.console.txt; do echo "== $f"; cat "$f"; done

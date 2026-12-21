@@ -237,7 +237,7 @@ export class ArcScene {
   setView(name, animate = true) {
     const V = {
       courtside: [[27, 15, 37], [0, 5, 9]],
-      baseline: [[0, 12, -20], [0, 6, 18]],
+      baseline: [[0, 7.5, -15], [0, 7, 22]],
       overhead: [[0, 62, 17.01], [0, 0, 17]],
       sideline: [[42, 9, 12], [0, 7, 12]],
     }[name] || null;
