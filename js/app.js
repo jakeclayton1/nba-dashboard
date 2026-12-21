@@ -224,7 +224,7 @@ async function renderShots() {
   $('#kpis').innerHTML = kpi(num(st.fga), 'Shots') + kpi(pct(st.fg), 'FG%', `${num(st.fgm)} made`) + kpi(pct(st.fg3), '3P%', `${num(st.m3)}/${num(st.a3)}`)
     + kpi(pct(st.efg), 'eFG%') + kpi(pct(st.rate3, 0), '3PA rate') + kpi(num(st.games), 'Games');
   const nolocs = idx.filter(i => Number.isNaN(P.dx[i])).length;
-  const zeroRim = idx.filter(i => P.x[i] === 0 && P.y[i] === 0 && !P.three[i]).length;
+  const zeroRim = idx.filter(i => P.x[i] === 0 && P.y[i] === 0 && !P.three[i] && P.season[i] <= 2009).length;
   const notes = [];
   if (zeroRim) notes.push(`${num(zeroRim)} at-rim shots from before 2010-11 were logged at the exact center of the hoop, so they're spread around the restricted area for drawing.`);
   if (nolocs) notes.push(`${num(nolocs)} three-pointers had no location and are counted but not drawn.`);

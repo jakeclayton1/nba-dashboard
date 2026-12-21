@@ -158,7 +158,7 @@ export async function loadPlayer(id) {
       P.day[k] = g.day; P.season[k] = seasonOfDay(g.day); P.flags[k] = g.flags; P.opp[k] = g.opp; P.team[k] = g.team;
       P.zone[k] = zoneOf(x, y, P.three[k]);
       P.hex[k] = (P.zone[k] < 0) ? -1 : hexId(x, y);
-      if (x === 0 && y === 0) {
+      if (x === 0 && y === 0 && (P.three[k] || P.season[k] <= 2009)) {
         if (P.three[k]) { P.noloc3++; P.dx[k] = NaN; P.dy[k] = NaN; }
         else {
           // pre-2010 at-rim shots were all logged at (0,0): spread them over the restricted area for drawing
