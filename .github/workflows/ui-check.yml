@@ -21,6 +21,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Check served files
+        env:
+          URL: ${{ inputs.url }}
+        run: |
+          curl -s "$URL" | grep -A1 importmap || true
+          for f in js/app.js js/arc3d.js vendor/three/three.module.min.js vendor/three/addons/controls/OrbitControls.js; do
+            printf '%s ' "$f"; curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}\n' "$URL$f"
+          done
       - name: Screenshots
         env:
           URL: ${{ inputs.url }}
